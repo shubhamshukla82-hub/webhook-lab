@@ -1,0 +1,16 @@
+{
+  "name": "webhook-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Get a URL, send webhooks to it, inspect every request, verify signatures and replay them.",
+  "type": "module",
+  "scripts": {
+    "dev": "netlify dev",
+    "dev:local": "node dev/server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@netlify/blobs": "^10.0.0"
+  }
+}

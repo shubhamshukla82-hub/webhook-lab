@@ -1,0 +1,4 @@
+node_modules/
+.netlify/
+.blobs-local/
+.DS_Store
