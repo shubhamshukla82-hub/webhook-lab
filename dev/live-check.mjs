@@ -1,0 +1,28 @@
+// Usage: node dev/live-check.mjs https://site   (uses a throwaway endpoint and clears it afterwards)
+const S = process.argv[2], bin = "test" + Math.random().toString(36).slice(2, 12).padEnd(12, "0");
+let bad = 0; const ok = (n, c, x = "") => { if (!c) bad++; console.log(c ? "PASS" : "FAIL", n, c ? "" : x); };
+const j = async (p, o) => (await fetch(S + p, o)).json();
+const list = () => j(`/api/bins/${bin}/requests`);
+await Promise.all(["/", "/app.js", "/styles.css", "/signatures.js", "/favicon.svg", `/b/${bin}`].map(async (p) => { const r = await fetch(S + p, { redirect: "manual" }); ok("page " + p, r.status === 200, r.status); }));
+const src = await fetch(S + "/lib/redis.mjs"); ok("server source not served", src.status === 404, src.status);
+let r = await fetch(`${S}/h/${bin}/stripe?a=1&a=2&path=mine`, { method: "POST", headers: { "content-type": "application/json", "x-github-event": "push", cookie: "k=v; _vercel_jwt=FAKE" }, body: '{"type":"x"}' });
+ok("POST captured", r.status === 200 && (await r.text()) === '{"ok":true}', r.status);
+r = await fetch(`${S}/h/${bin}`, { method: "PUT", body: new Uint8Array([255, 0, 254]) }); ok("binary PUT", r.status === 200, r.status);
+r = await fetch(`${S}/h/${bin}/head`, { method: "HEAD" }); ok("HEAD", r.status === 200, r.status);
+r = await fetch(`${S}/h/${bin}/o`, { method: "OPTIONS", headers: { "access-control-request-method": "POST", origin: "https://e.com" } }); ok("OPTIONS preflight", r.status === 204, r.status);
+let { requests: q, total } = await list(); console.log("captured:", total, q?.map((x) => x.method + " " + x.path).join(", "));
+const s = q.find((x) => x.path === "/stripe") || {};
+ok("path, query, body", JSON.stringify(s.query) === '{"a":["1","2"],"path":"mine"}' && s.body === '{"type":"x"}', JSON.stringify(s.query));
+ok("no platform headers", !Object.keys(s.headers || {}).some((h) => /^(x-vercel.*|forwarded|x-invocation-id|referrer-policy|x-content-type-options)$/.test(h)) && s.headers?.cookie === "k=v", JSON.stringify(Object.keys(s.headers || {})));
+console.log("headers kept:", Object.keys(s.headers || {}).join(" "));
+ok("binary kept as base64", q.some((x) => x.encoding === "base64" && x.body === "/wD+"));
+const p = await j(`/api/bins/${bin}/requests?after=${q[0].id}`); ok("polling returns nothing new", p.requests?.length === 0, JSON.stringify(p).slice(0, 200));
+await j(`/api/bins/${bin}/config`, { method: "PUT", body: JSON.stringify({ status: 503, contentType: "text/plain", body: "no" }) });
+r = await fetch(`${S}/h/${bin}`, { method: "POST" }); ok("custom response", r.status === 503 && (await r.text()) === "no", r.status);
+const rp = (target) => j("/api/replay", { method: "POST", body: JSON.stringify({ bin, requestId: s.id, target }) });
+let a = await rp(`${S}/h/${bin}/replayed`); ok("replay to public URL", a.status === 503, JSON.stringify(a).slice(0, 200));
+a = await rp("http://169.254.169.254/"); ok("replay to private address blocked", /private/.test(a.error || ""), JSON.stringify(a).slice(0, 200));
+ok("replayed request arrived", (await list()).requests.some((x) => x.path === "/replayed"));
+await j(`/api/bins/${bin}/config`, { method: "PUT", body: JSON.stringify({ status: 200, contentType: "application/json", body: '{"ok":true}' }) });
+await j(`/api/bins/${bin}/requests`, { method: "DELETE" }); ok("cleared", (await list()).total === 0);
+console.log(bad ? `${bad} FAILED` : "ALL PASSED"); process.exit(bad ? 1 : 0);

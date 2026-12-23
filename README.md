@@ -66,6 +66,27 @@ npx netlify-cli deploy --prod
 
 Netlify bundles the functions in `netlify/functions` and serves `public/`. Blobs need no setup.
 
+### Vercel
+
+**Live:** https://webhook-lab-delta.vercel.app
+
+This branch also runs on Vercel, with Upstash Redis in place of Netlify Blobs. The front end is the same.
+
+```
+vercel.json             rewrites and headers
+api/hook.mjs            entry point for /h/*
+api/inspector.mjs       entry point for /api/*
+lib/                    the Netlify function code, plus:
+  redis.mjs             storage over the Upstash REST API
+  vercel.mjs            restores the original request and removes Vercel's own headers
+```
+
+1. Create a Vercel project from this branch.
+2. In **Storage**, add **Upstash for Redis** and connect it to the project. This sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+3. Deploy to production. Preview URLs sit behind a Vercel login by default, so outside services can't reach them.
+
+Check a deployed site with `node dev/live-check.mjs https://<your-site>`.
+
 ## License
 
 MIT
